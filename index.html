@@ -2,60 +2,104 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tiling mosaic</title>
-<meta name="claude:search" content="A tool that turns a picture into a mosaic of tiles. Upload a photo and pick from 18 tilings: hat, spectre, Penrose, Ammann-Beenker, pinwheel, chair, triangles, squares, hexagons, Cairo pentagons and more. Set tile shape, size, colours and grout, then save a PNG or SVG. Cobalt control panel beside the mosaic. Also: tessellation maker, einstein tile, aperiodic monotile photo mosaic.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;700&display=swap">
+<meta name="claude:search" content="A tool that turns a picture into a mosaic of tiles. Upload a photo and pick from 18 tilings: hat, spectre, Penrose, Ammann-Beenker, pinwheel, chair, triangles, squares, hexagons, Cairo pentagons and more. Set tile shape, size, colours and grout, then save a PNG or SVG. Black, white and red, with a strip of tilings above the mosaic. Also: tessellation maker, einstein tile, aperiodic monotile photo mosaic.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1230);--panel:light-dark(#1d3fae,#16307f);--ink:#fff;--lemon:#ffdc3d;--dark:#0b1a52}
+/* The look of rplace.arrieta.science: Archivo, black on white, one red, rules instead of boxes. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121212);--surface:light-dark(#f5f5f4,#1c1c1c);--ink:light-dark(#0d0d0d,#f3f3f3);--muted:light-dark(#545454,#ababab);
+ --line:light-dark(#0d0d0d,#8a8a8a);--rule:light-dark(#d4d4d4,#3a3a3a);--accent:light-dark(#c8341b,#ff8266);--strong:light-dark(#a82a15,#ff9c85);--tint:light-dark(#fbe9e4,#2d1914);--on-accent:light-dark(#fff,#121212);--band:light-dark(#f5f5f4,#000);--focus:light-dark(#1d4ed8,#93b4ff);
+ --gutter:max(2.5rem,calc((100% - 1240px)/2))}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;display:grid;grid-template-columns:minmax(0,1fr) 330px;background:var(--bg);font:16px/1.45 "Familjen Grotesk",system-ui,sans-serif}
-main{display:grid;place-items:center;padding:20px;height:100vh;position:sticky;top:0}
-main.over{outline:6px solid var(--lemon);outline-offset:-6px}
-canvas{display:block;max-width:100%;max-height:100%}
-aside{background:var(--panel);color:var(--ink);padding:18px 20px 20px;display:grid;gap:13px;align-content:start}
-h1{font-size:32px;line-height:1.05;margin:0;font-weight:700}
-p{margin:0;font-size:14px}
-button,.file{font:inherit;font-weight:500;min-height:44px;padding:8px 14px;border:0;border-radius:4px;background:#ffffff24;color:#fff;cursor:pointer;display:grid;place-items:center;text-align:center}
-button:hover,.file:hover{background:#ffffff3d}
-.main{background:var(--lemon);color:var(--dark);font-weight:700}.main:hover{background:#ffe978}
-:focus-visible,.file:focus-within{outline:3px solid var(--lemon);outline-offset:2px}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 Archivo,system-ui,sans-serif;scrollbar-color:var(--line) var(--bg)}
+::selection{background:var(--accent);color:var(--on-accent)}
+h1,h2,p,figure{margin:0}
+h1{font-weight:900;font-size:2.4rem;line-height:1;font-stretch:70%}
+h2{font-weight:750;font-size:1.3rem;line-height:1.2;font-stretch:75%}
+a{color:var(--accent);text-underline-offset:.22em;text-decoration-thickness:1px}a:hover{text-decoration-thickness:2px}
+:focus-visible,.pick:focus-within{outline:3px solid var(--focus);outline-offset:3px}
+
+button,.pick{font:inherit;font-size:.9rem;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:3px;min-height:44px;padding:.45rem .9rem;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;transition:background-color .15s,color .15s,border-color .15s}
+button:hover{background:var(--tint);border-color:var(--accent)}
+.pick{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}.pick:hover{background:var(--strong);border-color:var(--strong)}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
-.row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
-button[aria-pressed=true]{background:#fff;color:var(--dark)}
-#kinds h2{font-size:14px;font-weight:500;margin:0 0 6px}#kinds div{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-bottom:10px}#kinds div:last-child{margin:0}
-#kinds button{padding:3px;min-height:0;aspect-ratio:1}#kinds svg{width:100%;height:100%;display:block;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round;border-radius:2px}
-#kindName{font-size:16px}
-#palName{font-size:16px;font-weight:500;margin-bottom:6px}#palette{display:grid;grid-template-columns:repeat(7,auto);gap:4px}#palette button{padding:0 4px;font-size:15px}
-#shapes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-#shapes button{padding:6px 0 4px;font-size:13px;gap:2px}
-#shapes svg{width:34px;height:34px;fill:currentColor}
-label.s{display:grid;grid-template-columns:1fr auto;font-weight:500}
-label.s input{grid-column:1/-1;width:100%;height:32px;margin:0;accent-color:var(--lemon);font-size:16px}
-output{font-variant-numeric:tabular-nums}
-.g{display:grid;grid-template-columns:1fr 52px;gap:12px;align-items:end}
-input[type=color]{width:52px;height:44px;border:0;padding:0;background:none}
-[hidden]{display:none!important}
-@media(max-width:660px){body{display:block;height:auto}main{height:auto;padding:0;position:static}canvas{width:100%;height:auto}}
+
+header{padding:2rem var(--gutter) 0}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;padding-bottom:1.1rem;border-bottom:2px solid var(--line)}
+.actions{display:flex;flex-wrap:wrap;gap:.6rem}
+#saves{display:flex;gap:.6rem}
+
+/* A choice in a row: red with an underline when it is on. */
+#kinds button,#shapes button,#palette button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none}
+#kinds button:hover,#shapes button:hover,#palette button:hover{color:var(--accent)}
+[aria-pressed=true]{color:var(--accent)!important;border-bottom-color:currentColor!important}
+#kinds{display:grid;grid-template-columns:8fr 10fr;gap:0 2rem;padding-top:.9rem;border-bottom:1px solid var(--rule)}
+#kinds p{font-size:.9rem;color:var(--muted);margin-bottom:.2rem}
+#kinds section div{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+#kinds button{padding:.35rem .3rem .45rem;margin-bottom:-1px}
+#kinds svg{width:100%;max-width:46px;height:auto;display:block;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round}
+
+main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:3rem;align-items:start;padding:1.6rem var(--gutter) 3rem}
+figure{--h:max(22rem,calc(100vh - 17.5rem))}
+canvas{display:block;width:min(100%,calc(var(--h)*var(--r,1.33)));aspect-ratio:var(--r,1.33);border:1px solid var(--rule)}
+.over canvas{outline:3px solid var(--accent);outline-offset:3px}
+figcaption{margin-top:.8rem;display:flex;flex-wrap:wrap;gap:.1rem 1.2rem;align-items:baseline;justify-content:space-between}
+figcaption h2{font-size:1.9rem}
+#kindNote{flex:1 1 16rem}#count{color:var(--muted);font-size:.9rem;font-variant-numeric:tabular-nums}
+#msg{flex:1 1 100%;color:var(--muted);font-size:.9rem}
+
+.set{padding:0 0 1.1rem;margin:0 0 1.1rem;border-bottom:1px solid var(--rule);display:grid;gap:.75rem}
+.set:last-child{border:0;margin:0;padding:0}
+#hatBox{display:grid;gap:.75rem}
+.s{display:grid;grid-template-columns:1fr auto;font-size:.94rem}.s input{grid-column:1/-1}
+output{color:var(--muted);font-variant-numeric:tabular-nums}
+input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:30px;margin:0;background:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--line)}
+input[type=range]::-moz-range-track{height:2px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:22px;margin-top:-10px;border-radius:3px;background:var(--accent);border:0}
+input[type=range]::-moz-range-thumb{width:14px;height:22px;border-radius:3px;background:var(--accent);border:0}
+input[type=range]:hover::-webkit-slider-thumb{background:var(--strong)}input[type=range]:hover::-moz-range-thumb{background:var(--strong)}
+#shapes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-bottom:1px solid var(--rule)}
+#shapes button{flex-direction:column;gap:.25rem;padding:.3rem 0 .4rem;font-size:.82rem;margin-bottom:-1px}
+#shapes svg{width:30px;height:30px;fill:currentColor}
+#palette{display:grid;grid-template-columns:repeat(7,auto);border-bottom:1px solid var(--rule)}
+#palette button{padding:.3rem .2rem;margin-bottom:-1px;font-variant-numeric:tabular-nums}
+#palName{font-size:.94rem;margin-bottom:-.6rem}
+.g{display:grid;grid-template-columns:1fr 44px;gap:1rem;align-items:end}
+input[type=color]{width:44px;height:44px;padding:3px;border:1px solid var(--line);border-radius:3px;background:var(--bg);cursor:pointer}
+footer{background:var(--band);color:var(--muted);font-size:.9rem;padding:1.4rem var(--gutter) 1.8rem;display:flex;flex-wrap:wrap;justify-content:space-between;gap:.4rem 2rem}
+
+@media(max-width:900px){:root{--gutter:1.2rem}header{padding-top:1.4rem}
+ #kinds{grid-template-columns:minmax(0,1fr);gap:.8rem}
+ main{grid-template-columns:minmax(0,1fr) 280px;gap:1.6rem}}
+@media(max-width:660px){main{grid-template-columns:minmax(0,1fr);padding-top:1.1rem}figure{--h:70vh}.actions{flex:1 1 100%}.actions>*,#saves>*{flex:1 1 auto}#kinds section div{grid-template-columns:repeat(var(--m),minmax(0,1fr))}#kinds svg{max-width:34px}h1{font-size:2.1rem}figcaption h2{font-size:1.6rem}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
-<main id="stage"><canvas id="view" role="img" aria-label="Mosaic of the chosen picture"></canvas></main>
-<aside>
- <h1>Tiling mosaic</h1>
- <label class="file main" id="pickLabel">Choose a picture<input id="pick" type="file" accept="image/*"></label>
- <p id="msg" role="status">Sample picture shown. Your picture stays in this browser.</p>
- <div id="kinds"></div>
- <p><b id="kindName"></b> <span id="kindNote"></span></p>
- <div id="hatBox"><div id="shapes"></div>
-  <label class="s" style="margin-top:12px">Edge ratio a : b<output id="oTheta"></output><input id="theta" type="range" min="0" max="90" step="0.5"></label></div>
- <label class="s" id="curveBox">Edge curve<output id="oCurve"></output><input id="curve" type="range" min="0" max="100"></label>
- <label class="s">Tiles on the short side<output id="oN"></output><input id="n" type="range" min="4" max="100"></label>
- <div role="group" aria-labelledby="palName"><p id="palName">Colours, chosen from your picture</p><div id="palette"></div></div>
- <label class="s">Rotation<output id="oRot"></output><input id="rot" type="range" min="0" max="360"></label>
- <div class="g"><label class="s">Grout width<output id="oGrout"></output><input id="grout" type="range" min="0" max="20"></label><input id="ink" type="color" aria-label="Grout colour"></div>
- <button id="move">Use another part of the tiling</button>
- <div class="row" id="saves"><button class="main" id="png">Save PNG</button><button class="main" id="svg">Save SVG</button></div>
- <p id="count"></p>
-</aside>
+<header>
+ <div class="top"><h1>Tiling mosaic</h1>
+  <div class="actions"><label class="pick" id="pickLabel">Choose a picture<input id="pick" type="file" accept="image/*"></label>
+  <div id="saves"><button id="png">Save PNG</button><button id="svg">Save SVG</button></div></div></div>
+ <nav id="kinds" aria-label="Tiling"></nav>
+</header>
+<main>
+ <figure id="stage"><canvas id="view" role="img" aria-label="Mosaic of the chosen picture"></canvas>
+  <figcaption><h2 id="kindName"></h2><p id="kindNote"></p><p id="count"></p>
+  <p id="msg" role="status">Sample picture. Choose, drop or paste your own; it stays in this browser.</p></figcaption></figure>
+ <div id="controls">
+  <section class="set" id="tileSet"><h2>Tile</h2>
+   <div id="hatBox"><div id="shapes"></div>
+    <label class="s">Edge ratio a : b<output id="oTheta"></output><input id="theta" type="range" min="0" max="90" step="0.5"></label></div>
+   <label class="s" id="curveBox">Edge curve<output id="oCurve"></output><input id="curve" type="range" min="0" max="100"></label></section>
+  <section class="set"><h2>Layout</h2>
+   <label class="s">Tiles on the short side<output id="oN"></output><input id="n" type="range" min="4" max="100"></label>
+   <label class="s">Rotation<output id="oRot"></output><input id="rot" type="range" min="0" max="360"></label>
+   <button id="move">Use another part of the tiling</button></section>
+  <section class="set"><h2>Colour</h2>
+   <p id="palName">Palette, chosen from the picture</p><div id="palette" role="group" aria-labelledby="palName"></div>
+   <div class="g"><label class="s">Grout width<output id="oGrout"></output><input id="grout" type="range" min="0" max="20"></label><input id="ink" type="color" aria-label="Grout colour"></div></section>
+ </div>
+</main>
+<footer><span>Hat and spectre by Smith, Myers, Kaplan and Goodman-Strauss.</span><a href="https://github.com/jparrieta/tesselation">Code on GitHub</a></footer>
 <script id="engine">
 // Aperiodic tilings. Substitution rules follow Craig Kaplan's hatviz (hat) and spectre (spectre) programs.
 // A transform is [a,b,c,d,e,f]: x' = ax+by+c, y' = dx+ey+f.
@@ -450,7 +494,7 @@ function labels() {
   $('oTheta').value = `${(a/m).toFixed(2)} : ${(b/m).toFixed(2)}`;
   $('oCurve').value = curve() ? curve() + '%' : 'straight'; $('oN').value = S.n;
   $('oRot').value = S.rot + '°'; $('oGrout').value = S.grout ? S.grout + '%' : 'none';
-  $('hatBox').hidden = S.kind !== 'hat'; $('curveBox').hidden = !!Tiling.KIND[S.kind].straight;
+  $('hatBox').hidden = S.kind !== 'hat'; $('curveBox').hidden = $('tileSet').hidden = !!Tiling.KIND[S.kind].straight;
   $('kindName').textContent = INFO[S.kind].name; $('kindNote').textContent = INFO[S.kind].note;
   for (const e of $('kinds').querySelectorAll('button')) e.setAttribute('aria-pressed', e.dataset.kind === S.kind);
   for (const e of $('palette').children) e.setAttribute('aria-pressed', +e.dataset.k === S.k);
@@ -459,7 +503,7 @@ function labels() {
 function update() {
   labels(); if (queued || !pic) return; queued = true;
   requestAnimationFrame(() => {
-    queued = false; compute(); draw($('view'), Math.max(1, Math.min(2, 1600/Math.max(pic.W, pic.H))));
+    queued = false; compute(); $('view').style.setProperty('--r', pic.W/pic.H); draw($('view'), 1600/Math.max(pic.W, pic.H));
     $('count').textContent = `${tiles.length.toLocaleString('en')} tiles, ${new Set(colours).size.toLocaleString('en')} colours. The pattern ${INFO[S.kind].repeats ? 'repeats' : 'never repeats'}.`;
   });
 }
@@ -498,9 +542,9 @@ function sample() {
   setPicture(c, W, H);
 }
 
-$('kinds').innerHTML = GROUPS.map(([g, list]) => `<h2>${g}</h2><div>` + list.map(([id, name]) =>
+$('kinds').innerHTML = GROUPS.map(([g, list]) => `<section style="--n:${list.length};--m:${list.length === 8 ? 8 : 5}"><p>${g}</p><div>` + list.map(([id, name]) =>
   `<button id="k-${id}" data-kind="${id}" aria-label="${name}" title="${name}"><svg viewBox="0 0 40 40" aria-hidden="true">` +
-  Tiling.layout({kind:id, n:id === 'octagon' ? 2.6 : 3.2, W:40, H:40, seed:2}).map(P => `<polygon points="${Array.from(P, v => v.toFixed(1)).join(' ')}"/>`).join('') + '</svg></button>').join('') + '</div>').join('');
+  Tiling.layout({kind:id, n:id === 'octagon' ? 2.6 : 3.2, W:40, H:40, seed:2}).map(P => `<polygon points="${Array.from(P, v => v.toFixed(1)).join(' ')}"/>`).join('') + '</svg></button>').join('') + '</div></section>').join('');
 $('shapes').innerHTML = shapes.map(([n, t]) => {
   const [P] = Tiling.layout({kind:'hat', theta:t, n:1.6, W:100, H:100}).sort((p, q) => far(p)-far(q)), xs = P.filter((_, i) => i%2 === 0), ys = P.filter((_, i) => i%2);
   const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs)-x, h = Math.max(...ys)-y;
