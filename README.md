@@ -10,6 +10,8 @@ Open `index.html` in a browser. There is nothing to install or build, and pictur
 **Edge ratio a : b** slides the hat from chevron through turtle, Tile(1,1) and hat to comet.
 **Edge curve** bends every edge into an S, in the 15 tilings whose edges meet end to end.
 
+**Colours** cuts the palette to 4, 8, 16, 128, 256 or 1024 colours chosen from the picture, or keeps them all.
+
 ## Adding a tiling
 
 Add one line to `KIND` in `index.html`, using one of four generators: `nested` (metatiles), `cutUp` (repeated cutting),
