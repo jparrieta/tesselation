@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hat and spectre mosaic</title>
+<meta name="claude:search" content="A tool that turns a picture into a mosaic of aperiodic monotiles. Upload a photo, choose the hat family or the spectre, slide the tile shape from chevron through hat and turtle to comet, set tile size, colours and grout, then save a PNG or SVG. Cobalt control panel beside the mosaic. Also: einstein tile, tessellation, Tile(a,b) photo mosaic.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1230);--panel:light-dark(#1d3fae,#16307f);--ink:#fff;--lemon:#ffdc3d;--dark:#0b1a52}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:grid;grid-template-columns:minmax(0,1fr) 330px;background:var(--bg);font:16px/1.45 "Familjen Grotesk",system-ui,sans-serif}
+main{display:grid;place-items:center;padding:20px;height:100vh;position:sticky;top:0}
+main.over{outline:6px solid var(--lemon);outline-offset:-6px}
+canvas{display:block;max-width:100%;max-height:100%}
+aside{background:var(--panel);color:var(--ink);padding:18px 20px 20px;display:grid;gap:13px;align-content:start}
+h1{font-size:32px;line-height:1.05;margin:0;font-weight:700}
+p{margin:0;font-size:14px}
+button,.file{font:inherit;font-weight:500;min-height:44px;padding:8px 14px;border:0;border-radius:4px;background:#ffffff24;color:#fff;cursor:pointer;display:grid;place-items:center;text-align:center}
+button:hover,.file:hover{background:#ffffff3d}
+.main{background:var(--lemon);color:var(--dark);font-weight:700}.main:hover{background:#ffe978}
+:focus-visible,.file:focus-within{outline:3px solid var(--lemon);outline-offset:2px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+button[aria-pressed=true]{background:#fff;color:var(--dark)}
+#shapes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+#shapes button{padding:6px 0 4px;font-size:13px;gap:2px}
+#shapes svg{width:34px;height:34px;fill:currentColor}
+label.s{display:grid;grid-template-columns:1fr auto;font-weight:500}
+label.s input{grid-column:1/-1;width:100%;height:32px;margin:0;accent-color:var(--lemon);font-size:16px}
+output{font-variant-numeric:tabular-nums}
+.g{display:grid;grid-template-columns:1fr 52px;gap:12px;align-items:end}
+input[type=color]{width:52px;height:44px;border:0;padding:0;background:none}
+[hidden]{display:none!important}
+@media(max-width:660px){body{display:block;height:auto}main{height:auto;padding:0;position:static}canvas{width:100%;height:auto}}
+</style></head><body>
+<main id="stage"><canvas id="view" role="img" aria-label="Mosaic of the chosen picture"></canvas></main>
+<aside>
+ <h1>Hat and spectre mosaic</h1>
+ <label class="file main" id="pickLabel">Choose a picture<input id="pick" type="file" accept="image/*"></label>
+ <p id="msg" role="status">Sample picture shown. Your picture stays in this browser.</p>
+ <div class="row" id="kinds"><button id="kHat" data-kind="hat">Hat family</button><button id="kSpectre" data-kind="spectre">Spectre</button></div>
+ <div id="hatBox"><div id="shapes"></div>
+  <label class="s" style="margin-top:12px">Edge ratio a : b<output id="oTheta"></output><input id="theta" type="range" min="0" max="90" step="0.5"></label></div>
+ <label class="s" id="curveBox">Edge curve<output id="oCurve"></output><input id="curve" type="range" min="0" max="100"></label>
+ <label class="s">Tiles on the short side<output id="oN"></output><input id="n" type="range" min="4" max="100"></label>
+ <label class="s">Colours<output id="oK"></output><input id="k" type="range" min="2" max="33"></label>
+ <label class="s">Rotation<output id="oRot"></output><input id="rot" type="range" min="0" max="360"></label>
+ <div class="g"><label class="s">Grout width<output id="oGrout"></output><input id="grout" type="range" min="0" max="20"></label><input id="ink" type="color" aria-label="Grout colour"></div>
+ <button id="move">Use another part of the tiling</button>
+ <div class="row" id="saves"><button class="main" id="png">Save PNG</button><button class="main" id="svg">Save SVG</button></div>
+ <p id="count"></p>
+</aside>
+<script id="engine">
+// Aperiodic tilings. Substitution rules follow Craig Kaplan's hatviz (hat) and spectre (spectre) programs.
+// A transform is [a,b,c,d,e,f]: x' = ax+by+c, y' = dx+ey+f.
+const Tiling = (() => {
+  const R3 = Math.sqrt(3), h = R3 / 2, ID = [1, 0, 0, 0, 1, 0];
+  const mul = (A, B) => [A[0]*B[0]+A[1]*B[3], A[0]*B[1]+A[1]*B[4], A[0]*B[2]+A[1]*B[5]+A[2],
+                         A[3]*B[0]+A[4]*B[3], A[3]*B[1]+A[4]*B[4], A[3]*B[2]+A[4]*B[5]+A[5]];
+  const ap = (T, p) => [T[0]*p[0]+T[1]*p[1]+T[2], T[3]*p[0]+T[4]*p[1]+T[5]];
+  const add = (p, q) => [p[0]+q[0], p[1]+q[1]], sub = (p, q) => [p[0]-q[0], p[1]-q[1]];
+  const rot = d => { const t = d*Math.PI/180, c = Math.cos(t), s = Math.sin(t); return [c, -s, 0, s, c, 0]; };
+  const shift = p => [1, 0, p[0], 0, 1, p[1]];
+  const about = (p, d) => mul(shift(p), mul(rot(d), shift([-p[0], -p[1]])));
+  // Similarity that sends segment p1p2 to q1q2.
+  const match = (p1, p2, q1, q2) => {
+    const u = sub(p2, p1), v = sub(q2, q1), m = u[0]*u[0]+u[1]*u[1];
+    const c = (u[0]*v[0]+u[1]*v[1])/m, s = (u[0]*v[1]-u[1]*v[0])/m;
+    return [c, -s, q1[0]-c*p1[0]+s*p1[1], s, c, q1[1]-s*p1[0]-c*p1[1]];
+  };
+  const cross = (p1, q1, p2, q2) => {
+    const d = (q2[1]-p2[1])*(q1[0]-p1[0])-(q2[0]-p2[0])*(q1[1]-p1[1]);
+    const t = ((q2[0]-p2[0])*(p1[1]-p2[1])-(q2[1]-p2[1])*(p1[0]-p2[0]))/d;
+    return [p1[0]+t*(q1[0]-p1[0]), p1[1]+t*(q1[1]-p1[1])];
+  };
+  // A node holds an outline (or key points), children [transform, node], and a bounding circle c, r.
+  const node = (pts, kids) => {
+    const c = pts.reduce(add).map(v => v / pts.length);
+    const r = kids ? Math.max(...kids.map(([T, g]) => Math.hypot(...sub(ap(T, g.c), c)) + g.r))
+                   : Math.max(...pts.map(p => Math.hypot(...sub(p, c))));
+    return {pts, kids, c, r};
+  };
+
+  // Hat: 14 corners, the long edge split in two so that tiles meet edge to edge.
+  const HAT = [[0,0],[-1,-1],[0,-2],[1,-2],[2,-2],[2,-1],[4,-2],[5,-1],[4,0],[3,0],[2,2],[0,3],[0,2],[-1,2]]
+    .map(([x, y]) => [x + y/2, h*y]);
+  function hatRoot(levels) {
+    const leaf = node(HAT), H = [[0,0],[4,0],[4.5,h],[2.5,5*h],[1.5,5*h],[-.5,h]];
+    const half = [.5,0,0,0,.5,0], pair = [[[.5,0,1.5,0,.5,h], leaf], [mul(shift([0,2*h]), mul([.5,h,0,-h,.5,0], half)), leaf]];
+    let m = {
+      H: node(H, [[match(HAT[6],HAT[8],H[5],H[0]), leaf], [match(HAT[10],HAT[12],H[1],H[2]), leaf], [match(HAT[6],HAT[8],H[3],H[4]), leaf],
+                  [mul(shift([2.5,h]), mul([-.5,-h,0,h,-.5,0], [.5,0,0,0,-.5,0])), leaf]]),
+      T: node([[0,0],[3,0],[1.5,3*h]], [[[.5,0,.5,0,.5,h], leaf]]),
+      P: node([[0,0],[4,0],[3,2*h],[-1,2*h]], pair),
+      F: node([[0,0],[3,0],[3.5,h],[3,2*h],[-1,2*h]], pair)};
+    // [tile, edge, new tile, its edge] or [tile, corner, tile, corner, new tile, its edge]
+    const rules = [[0,0,'P',2],[1,0,'H',2],[2,0,'P',2],[3,0,'H',2],[4,4,'P',2],[0,4,'F',3],[2,4,'F',3],[4,1,3,2,'F',0],
+      [8,3,'H',0],[9,2,'P',0],[10,2,'H',0],[11,4,'P',2],[12,0,'H',2],[13,0,'F',3],[14,2,'F',1],[15,3,'H',4],[8,2,'F',1],
+      [17,3,'H',0],[18,2,'P',0],[19,2,'H',2],[20,4,'F',3],[20,0,'P',2],[22,0,'H',2],[23,4,'F',3],[23,0,'F',3],[16,0,'P',2],
+      [9,4,0,2,'T',2],[4,0,'F',3]];
+    while (levels--) {
+      const k = [[ID, m.H]], at = (i, v) => ap(k[i][0], k[i][1].pts[v % k[i][1].pts.length]);
+      for (const r of rules) {
+        const [q, p] = r.length === 4 ? [at(r[0], r[1]), at(r[0], r[1]+1)] : [at(r[0], r[1]), at(r[2], r[3])];
+        const [name, e] = r.slice(-2), s = m[name].pts;
+        k.push([match(s[e], s[(e+1) % s.length], p, q), m[name]]);
+      }
+      const a = at(8,2), b = at(21,2), p = at(7,2), q = at(25,2), l = cross(a, ap(about(a,-120), b), at(6,2), p);
+      const w = ap(rot(-60), sub(at(6,2), l)), a2 = add(a, w), e4 = sub(at(14,2), ap(rot(-60), w));
+      const B = add(a, sub(e4, at(6,2))), pick = (...i) => i.map(j => k[j]);
+      m = {H: node([l, a, a2, at(14,2), e4, at(6,2)], pick(0,9,16,27,26,6,1,8,10,15)),
+           P: node([p, add(p, sub(a, l)), a, l], pick(7,2,3,4,28)),
+           F: node([b, at(24,2), at(25,0), q, add(q, sub(l, a))], pick(21,20,22,23,24,25)),
+           T: node([B, ap(about(B,-60), a2), a2], pick(11))};
+    }
+    return m.H;
+  }
+
+  // Spectre: Tile(1,1), one hand only.
+  const SPECTRE = [[0,0],[1,0],[1.5,-h],[1.5+h,.5-h],[1.5+h,1.5-h],[2.5+h,1.5-h],[3+h,1.5],[3,2],[3-h,1.5],
+    [2.5-h,1.5+h],[1.5-h,1.5+h],[.5-h,1.5+h],[-h,1.5],[0,1]];
+  const SUB = {Gamma:'Pi Delta - Theta Sigma Xi Phi Gamma', Delta:'Xi Delta Xi Phi Sigma Pi Phi Gamma',
+    Theta:'Psi Delta Pi Phi Sigma Pi Phi Gamma', Lambda:'Psi Delta Xi Phi Sigma Pi Phi Gamma', Xi:'Psi Delta Pi Phi Sigma Psi Phi Gamma',
+    Pi:'Psi Delta Xi Phi Sigma Psi Phi Gamma', Sigma:'Xi Delta Xi Phi Sigma Pi Lambda Gamma',
+    Phi:'Psi Delta Psi Phi Sigma Pi Phi Gamma', Psi:'Psi Delta Psi Phi Sigma Psi Phi Gamma'};
+  function spectreRoot(levels) {
+    const leaf = node(SPECTRE), key = [3,5,7,11].map(i => SPECTRE[i]), m = {};
+    for (const s in SUB) m[s] = node(key, s === 'Gamma' ? [[ID, leaf], [mul(shift(SPECTRE[8]), rot(30)), leaf]] : [[ID, leaf]]);
+    while (levels--) {
+      const q = m.Delta.pts, Ts = [ID];
+      let ang = 0;
+      for (const [d, from, to] of [[60,3,1],[0,2,0],[60,3,1],[60,3,1],[0,2,0],[60,3,1],[-120,3,3]]) {
+        const Q = rot(ang += d);
+        Ts.push(mul(shift(sub(ap(Ts[Ts.length-1], q[from]), ap(Q, q[to]))), Q));
+      }
+      const F = Ts.map(T => mul([-1,0,0,0,1,0], T));
+      const pts = [ap(F[6],q[2]), ap(F[5],q[1]), ap(F[3],q[2]), ap(F[0],q[1])], old = {...m};
+      for (const s in SUB) m[s] = node(pts, SUB[s].split(' ').flatMap((t, i) => t === '-' ? [] : [[F[i], old[t]]]));
+    }
+    return m.Delta;
+  }
+
+  const area = P => Math.abs(P.reduce((s, p, i) => { const q = P[(i+1) % P.length]; return s + p[0]*q[1] - q[0]*p[1]; }, 0)) / 2;
+  const KIND = {hat: {root: hatRoot(9), side: Math.sqrt(area(HAT)) / 2}, spectre: {root: spectreRoot(8), side: Math.sqrt(area(SPECTRE))}};
+  const random = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 2**32; };
+
+  // All tiles in a disc of radius R (in tile widths) around a random point of the tiling.
+  // Corner i sits at a*U[i] + b*V[i], so the edge lengths a and b can change without a new search.
+  function patch(kind, R, seed = 1) {
+    const {root, side} = KIND[kind], rnd = random(seed);
+    for (let tries = 0; ; tries++) {
+      if (tries > 200) throw Error('No full disc of tiles found');
+      const t = 2*Math.PI*rnd(), d = .5*root.r*Math.sqrt(rnd()), o = [root.c[0]+d*Math.cos(t), root.c[1]+d*Math.sin(t)], polys = [];
+      const walk = (T, g) => {
+        if (Math.hypot(...sub(ap(T, g.c), o)) > R*side + g.r) return;
+        if (g.kids) g.kids.forEach(([S, k]) => walk(mul(T, S), k)); else polys.push(g.pts.map(p => ap(T, p)));
+      };
+      walk(ID, root);
+      const inside = polys.filter(P => Math.hypot(...sub(P.reduce(add).map(v => v/14), o)) < R*side).length;
+      if (inside > Math.PI*R*R - R) return kind === 'hat' ? split(polys, o) : flat(polys, o);
+    }
+  }
+  function flat(polys, o) {
+    const U = new Float64Array(polys.length*28);
+    polys.flat().forEach((p, i) => { U[2*i] = p[0]-o[0]; U[2*i+1] = p[1]-o[1]; });
+    return {n: polys.length, idx: Uint32Array.from({length: polys.length*14}, (_, i) => i), U, V: new Float64Array(U.length)};
+  }
+  // Share corners between hats, then walk the edges from the centre, adding short edges to U and long ones to V.
+  function split(polys, o) {
+    const ids = new Map(), xy = [], next = [], idx = new Uint32Array(polys.length*14);
+    polys.flat().forEach((p, i) => {
+      const key = Math.round(p[0]*4)*1e6 + Math.round(p[1]*4/R3);
+      if (!ids.has(key)) { ids.set(key, xy.length); xy.push(p); next.push([]); }
+      idx[i] = ids.get(key);
+    });
+    idx.forEach((v, i) => { const w = idx[i % 14 === 13 ? i-13 : i+1]; next[v].push(w); next[w].push(v); });
+    const U = new Float64Array(2*xy.length).fill(NaN), V = new Float64Array(2*xy.length);
+    let s = 0;
+    xy.forEach((p, i) => { if (Math.hypot(...sub(p, o)) < Math.hypot(...sub(xy[s], o))) s = i; });
+    const queue = [s]; U[2*s] = U[2*s+1] = 0;
+    for (const v of queue) for (const w of next[v]) if (isNaN(U[2*w])) {
+      const d = sub(xy[w], xy[v]), short = Math.hypot(...d) < .7;
+      for (const c of [0, 1]) { U[2*w+c] = U[2*v+c] + (short ? 2*d[c] : 0); V[2*w+c] = V[2*v+c] + (short ? 0 : 2*d[c]/R3); }
+      queue.push(w);
+    }
+    return {n: polys.length, idx, U, V};
+  }
+
+  // Tiles that touch a W x H picture, as 28 pixel coordinates each.
+  const cache = {};
+  function layout({kind, theta = 60, n, rot: deg = 0, seed = 1, W, H}) {
+    const px = Math.min(W, H)/n, need = Math.hypot(W, H)/2/px + 4, R = Math.ceil(10*1.3**Math.ceil(Math.log(need/10)/Math.log(1.3)));
+    const key = kind + R + '/' + seed;
+    if (cache[kind]?.key !== key) cache[kind] = {key, p: patch(kind, R, seed)};
+    const {p} = cache[kind], t = theta*Math.PI/180, a = kind === 'hat' ? Math.cos(t) : 1, b = kind === 'hat' ? Math.sin(t) : 0;
+    const s = px/Math.sqrt(kind === 'hat' ? R3*(2*a*a + R3*a*b + b*b) : KIND.spectre.side**2);
+    const c = s*Math.cos(deg*Math.PI/180), z = s*Math.sin(deg*Math.PI/180), out = [];
+    for (let i = 0; i < p.n; i++) {
+      const P = new Float64Array(28); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (let j = 0; j < 14; j++) {
+        const v = 2*p.idx[14*i+j], X = a*p.U[v]+b*p.V[v], Y = a*p.U[v+1]+b*p.V[v+1];
+        const x = P[2*j] = W/2 + c*X - z*Y, y = P[2*j+1] = H/2 + z*X + c*Y;
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      }
+      const e = .2*px; if (x1 > -e && y1 > -e && x0 < W+e && y0 < H+e) out.push(P);
+    }
+    return out;
+  }
+  // Each edge becomes an S that is its own half-turn, so it fits the neighbour whichever way it runs.
+  // The S bends one way only, so a mirrored spectre would not fit.
+  function bends(P, bend) {
+    return Array.from({length: 14}, (_, j) => {
+      const k = (j+1) % 14, x = P[2*j], y = P[2*j+1], X = P[2*k], Y = P[2*k+1], u = X-x, v = Y-y;
+      return [x + u/3 - bend*v, y + v/3 + bend*u, X - u/3 + bend*v, Y - v/3 - bend*u, X, Y];
+    });
+  }
+  function outline(P, bend) {
+    if (!bend) return P;
+    const out = []; let x = P[0], y = P[1];
+    for (const [a, b, c, d, X, Y] of bends(P, bend)) {
+      for (let i = 0; i < 6; i++) { const t = i/6, s = 1-t, A = s*s*s, B = 3*s*s*t, C = 3*s*t*t, D = t*t*t; out.push(A*x+B*a+C*c+D*X, A*y+B*b+C*d+D*Y); }
+      x = X; y = Y;
+    }
+    return out;
+  }
+  // Calls f(y, x0, x1) for each run of pixels whose centres lie in the polygon.
+  function scan(P, W, H, f) {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 1; i < P.length; i += 2) { lo = Math.min(lo, P[i]); hi = Math.max(hi, P[i]); }
+    for (let y = Math.max(0, Math.ceil(lo-.5)); y <= Math.min(H-1, Math.floor(hi-.5)); y++) {
+      const xs = [], Y = y+.5;
+      for (let i = 0, j = P.length-2; i < P.length; j = i, i += 2)
+        if (P[i+1] > Y !== P[j+1] > Y) xs.push(P[i] + (Y-P[i+1])*(P[j]-P[i])/(P[j+1]-P[i+1]));
+      xs.sort((p, q) => p-q);
+      for (let i = 0; i+1 < xs.length; i += 2) {
+        const a = Math.max(0, Math.ceil(xs[i]-.5)), b = Math.min(W, Math.ceil(xs[i+1]-.5));
+        if (b > a) f(y, a, b);
+      }
+    }
+  }
+  return {layout, bends, outline, scan};
+})();
+</script>
+<script type="module">
+{
+const $ = i => document.getElementById(i), LONG = 1400;
+const S = {kind:'hat', theta:60, curve:60, n:26, k:33, rot:12, grout:0, ink:'#ffffff', seed:1};
+const shapes = [['Chevron',0],['Turtle',30],['Tile(1,1)',45],['Hat',60],['Comet',90]];
+let pic = null, sums, sampled, name = 'mosaic', tiles = [], colours = [], queued = false, mine = null, downloads = null;
+
+const bend = () => S.kind === 'spectre' ? S.curve/100*.35 : 0;
+
+function setPicture(src, w, h) {
+  const s = Math.min(1, LONG/Math.max(w, h)), W = Math.max(1, Math.round(w*s)), H = Math.max(1, Math.round(h*s));
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d', {willReadFrequently:true}); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(src, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H).data;
+  // Running row sums, so the mean of any run of pixels takes one subtraction.
+  sums = new Uint32Array((W+1)*H*3);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let q = 0; q < 3; q++)
+    sums[(y*(W+1)+x+1)*3+q] = sums[(y*(W+1)+x)*3+q] + d[(y*W+x)*4+q];
+  pic = {c, W, H}; sampled = d;
+  // A long thin picture needs a wide disc of tiles, so it gets a lower limit.
+  $('n').max = Math.max(8, Math.min(100, Math.floor(380*Math.min(W, H)/Math.hypot(W, H)))); S.n = Math.min(S.n, +$('n').max); update();
+}
+
+function mean(P) {
+  const {W, H} = pic; let n = 0, r = 0, g = 0, b = 0;
+  Tiling.scan(Tiling.outline(P, bend()), W, H, (y, x0, x1) => {
+    const i = (y*(W+1)+x0)*3, j = (y*(W+1)+x1)*3;
+    n += x1-x0; r += sums[j]-sums[i]; g += sums[j+1]-sums[i+1]; b += sums[j+2]-sums[i+2];
+  });
+  if (n) return [r/n, g/n, b/n];
+  let x = 0, y = 0; for (let i = 0; i < 28; i += 2) { x += P[i]/14; y += P[i+1]/14; }
+  const i = (Math.min(H-1, Math.max(0, y|0))*W + Math.min(W-1, Math.max(0, x|0)))*4;
+  return [sampled[i], sampled[i+1], sampled[i+2]];
+}
+
+// k-means on the tile colours; starts from the farthest colours so that small accents survive.
+function reduce(cs, k) {
+  const d2 = (p, q) => (p[0]-q[0])**2 + (p[1]-q[1])**2 + (p[2]-q[2])**2;
+  let cen = [cs[cs.length >> 1]], far = cs.map(c => d2(c, cen[0])), at = [];
+  while (cen.length < k) {
+    let m = 0; far.forEach((v, i) => { if (v > far[m]) m = i; });
+    if (!far[m]) break;
+    cen.push(cs[m]); cs.forEach((c, i) => { far[i] = Math.min(far[i], d2(c, cs[m])); });
+  }
+  for (let it = 0; it < 12; it++) {
+    const sum = cen.map(() => [0,0,0,0]);
+    cs.forEach((c, i) => {
+      let m = 0, best = Infinity; cen.forEach((q, j) => { const v = d2(c, q); if (v < best) { best = v; m = j; } });
+      at[i] = m; const s = sum[m]; s[0] += c[0]; s[1] += c[1]; s[2] += c[2]; s[3]++;
+    });
+    cen = cen.map((q, j) => sum[j][3] ? [0,1,2].map(i => sum[j][i]/sum[j][3]) : q);
+  }
+  return at.map(i => cen[i]);
+}
+const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+
+function compute() {
+  tiles = Tiling.layout({...S, W: pic.W, H: pic.H});
+  const raw = tiles.map(mean);
+  colours = (S.k > 32 ? raw : reduce(raw, S.k)).map(hex);
+}
+const px = () => Math.min(pic.W, pic.H)/S.n;
+const groutWidth = () => S.grout/100*px();
+
+function draw(canvas, scale) {
+  canvas.width = Math.round(pic.W*scale); canvas.height = Math.round(pic.H*scale);
+  const g = canvas.getContext('2d'); g.scale(scale, scale); g.lineJoin = 'round';
+  const paths = tiles.map(P => {
+    const p = new Path2D(); p.moveTo(P[0], P[1]);
+    if (bend()) for (const b of Tiling.bends(P, bend())) p.bezierCurveTo(...b);
+    else for (let i = 2; i < 28; i += 2) p.lineTo(P[i], P[i+1]);
+    p.closePath(); return p;
+  });
+  g.lineWidth = .8/scale;   // same-colour stroke closes hairline seams
+  paths.forEach((p, i) => { g.fillStyle = g.strokeStyle = colours[i]; g.fill(p); g.stroke(p); });
+  if (S.grout) { g.lineWidth = groutWidth(); g.strokeStyle = S.ink; paths.forEach(p => g.stroke(p)); }
+}
+function toSVG() {
+  const f = v => +v.toFixed(2), {W, H} = pic;
+  const line = S.grout ? `stroke="${S.ink}" stroke-width="${f(groutWidth())}"` : 'stroke-width=".5"';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><g stroke-linejoin="round" ${line}>\n` +
+    tiles.map((P, i) => {
+      const d = bend() ? Tiling.bends(P, bend()).map(b => 'C' + b.map(f).join(' ')).join('') : 'L' + Array.from(P.slice(2), f).join(' ');
+      return `<path d="M${f(P[0])} ${f(P[1])}${d}Z" fill="${colours[i]}"${S.grout ? '' : ` stroke="${colours[i]}"`}/>`;
+    }).join('\n') + '\n</g></svg>';
+}
+
+function labels() {
+  const t = S.theta*Math.PI/180, a = Math.cos(t), b = Math.sin(t), m = Math.max(a, b);
+  for (const i of ['theta','curve','n','k','rot','grout','ink']) $(i).value = S[i];
+  $('oTheta').value = `${(a/m).toFixed(2)} : ${(b/m).toFixed(2)}`;
+  $('oCurve').value = S.curve ? S.curve + '%' : 'straight'; $('oN').value = S.n; $('oK').value = S.k > 32 ? 'all' : S.k;
+  $('oRot').value = S.rot + '°'; $('oGrout').value = S.grout ? S.grout + '%' : 'none';
+  $('hatBox').hidden = S.kind !== 'hat'; $('curveBox').hidden = S.kind !== 'spectre';
+  for (const e of $('kinds').children) e.setAttribute('aria-pressed', e.dataset.kind === S.kind);
+  for (const e of $('shapes').children) e.setAttribute('aria-pressed', +e.dataset.t === S.theta);
+}
+function update() {
+  labels(); if (queued || !pic) return; queued = true;
+  requestAnimationFrame(() => {
+    queued = false; compute(); draw($('view'), Math.max(1, Math.min(2, 1600/Math.max(pic.W, pic.H))));
+    $('count').textContent = `${tiles.length.toLocaleString('en')} tiles, no gaps, no repeats.`;
+  });
+}
+
+async function load(file) {
+  if (!file) return;
+  try {
+    const b = await createImageBitmap(file); mine = true;
+    name = file.name.replace(/\.[^.]*$/, '') || 'mosaic'; setPicture(b, b.width, b.height);
+    $('msg').textContent = `${b.width} × ${b.height} px. Your picture stays in this browser.`;
+  } catch { $('msg').textContent = 'This browser cannot read that file. Try a JPEG, PNG or WebP.'; }
+}
+async function save(ext, data) {
+  const filename = `${name}-${S.kind}.${ext}`;
+  if (window.claude?.use) {
+    try { await downloads.save({filename, data}); } catch { $('msg').textContent = 'The file was not saved.'; }
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+}
+
+function sample() {
+  const W = 1200, H = 900, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const grad = (x, y, r, a, b, m) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, a); q.addColorStop(m ?? .6, b[0]); q.addColorStop(1, b[1]); return q; };
+  g.fillStyle = grad(420, 260, 1050, '#4f86e8', ['#2350b8', '#0d2468']); g.fillRect(0, 0, W, H);
+  g.fillStyle = '#e9eef8'; g.beginPath(); g.moveTo(0, 690); g.quadraticCurveTo(600, 640, W, 700); g.lineTo(W, H); g.lineTo(0, H); g.fill();
+  g.fillStyle = '#9db2df'; g.beginPath(); g.ellipse(620, 770, 470, 52, 0, 0, 7); g.fill();
+  const leaf = (x, y, l, r, a, b) => { g.save(); g.translate(x, y); g.rotate(r); g.fillStyle = a; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(l/2, -l*.38, l, 0); g.quadraticCurveTo(l/2, l*.38, 0, 0); g.fill();
+    g.fillStyle = b; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(l/2, l*.38, l, 0); g.fill(); g.restore(); };
+  const lemon = (x, y, r, t) => { g.save(); g.translate(x, y); g.rotate(t); g.fillStyle = grad(-r*.35, -r*.4, r*1.75, '#fff6a8', ['#ffd21f', '#d9820a'], .45);
+    g.beginPath(); g.moveTo(-r*1.45, 0); g.bezierCurveTo(-r*1.1, -r*.25, -r*.9, -r, 0, -r); g.bezierCurveTo(r*.9, -r, r*1.1, -r*.25, r*1.45, 0);
+    g.bezierCurveTo(r*1.1, r*.25, r*.9, r, 0, r); g.bezierCurveTo(-r*.9, r, -r*1.1, r*.25, -r*1.45, 0); g.fill(); g.restore(); };
+  leaf(560, 330, 360, -.95, '#4fae5a', '#1f6b3b'); leaf(560, 340, 340, -2.35, '#3d9950', '#175a33'); leaf(600, 330, 330, -.2, '#6cc067', '#2a7a42');
+  lemon(800, 570, 185, .35); lemon(400, 560, 205, -.3); lemon(610, 480, 160, 1.2);
+  setPicture(c, W, H);
+}
+
+$('shapes').innerHTML = shapes.map(([n, t]) => {
+  const [P] = Tiling.layout({kind:'hat', theta:t, n:1.6, W:100, H:100}).sort((p, q) => far(p)-far(q)), xs = P.filter((_, i) => i%2 === 0), ys = P.filter((_, i) => i%2);
+  const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs)-x, h = Math.max(...ys)-y;
+  return `<button id="shape${t}" data-t="${t}"><svg viewBox="${x} ${y} ${w} ${h}" aria-hidden="true"><polygon points="${Array.from(P).join(' ')}"/></svg>${n}</button>`;
+}).join('');
+function far(P) { let x = 0, y = 0; for (let i = 0; i < 28; i += 2) { x += P[i]/14-50/14; y += P[i+1]/14-50/14; } return x*x+y*y; }
+$('shapes').onclick = e => { const b = e.target.closest('button'); if (b) { S.theta = +b.dataset.t; update(); } };
+$('kinds').onclick = e => { if (e.target.dataset.kind) { S.kind = e.target.dataset.kind; update(); } };
+for (const i of ['theta','curve','n','k','rot','grout','ink']) $(i).oninput = e => { S[i] = i === 'ink' ? e.target.value : +e.target.value; update(); };
+$('move').onclick = () => { S.seed++; update(); };
+$('pick').onchange = e => { load(e.target.files[0]); e.target.value = ''; };
+const stage = $('stage');
+addEventListener('dragover', e => { e.preventDefault(); stage.classList.add('over'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) stage.classList.remove('over'); });
+addEventListener('drop', e => { e.preventDefault(); stage.classList.remove('over'); load(e.dataTransfer.files[0]); });
+addEventListener('paste', e => { if (e.clipboardData.files[0]) load(e.clipboardData.files[0]); });
+$('svg').onclick = () => save('svg', new Blob([toSVG()], {type:'image/svg+xml'}));
+$('png').onclick = () => { const c = document.createElement('canvas'); draw(c, 4000/Math.max(pic.W, pic.H)); c.toBlob(b => save('png', b), 'image/png'); };
+
+if (window.claude?.use) { $('saves').hidden = true; window.claude.use('downloads').then(d => { downloads = d; $('saves').hidden = !d; }); }
+const hot = window.claude?.hot;
+hot?.snapshot(() => ({S: {...S}, name, img: mine ? pic.c.toDataURL('image/jpeg', .9) : null}));
+const start = d => {
+  if (d?.S) Object.assign(S, d.S);
+  if (!d?.img) return sample();
+  const im = new Image(); im.onload = () => { mine = true; name = d.name; setPicture(im, im.naturalWidth, im.naturalHeight); $('msg').textContent = 'Your picture stays in this browser.'; }; im.src = d.img;
+};
+if (hot?.ready) hot.ready(start); else start(hot?.data);
+}
+</script></body></html>
