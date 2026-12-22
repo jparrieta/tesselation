@@ -13,11 +13,11 @@ const check = (o, bend = 0) => {
 };
 let runs = 0;
 const sizes = process.argv.length > 2 ? process.argv.slice(2).map(Number) : [4, 16, 40, 100];
-for (const n of sizes) for (let seed = 1; seed <= 6; seed++) {
-  for (const theta of [0, 15, 30, 45, 60, 75, 90]) { check({kind:'hat', theta, n, seed, rot: 37*seed}); runs++; }
-  for (const bend of [0, .15, .35]) { check({kind:'spectre', n, seed, rot: 37*seed}, bend); runs++; }
+for (const n of sizes) {
+  for (let seed = 1; seed <= 6; seed++) for (const kind in T.KIND) for (const bend of T.KIND[kind].straight ? [0] : [0, .15, .35])
+    for (const theta of kind !== 'hat' ? [60] : [0, 15, 30, 45, 60, 75, 90]) { check({kind, theta, n, seed, rot: 37*seed}, bend); runs++; }
 }
-for (const [W, H] of [[1400, 300], [300, 1400]]) for (const kind of ['hat', 'spectre']) { check({kind, n: 60, W, H, seed: 9}); runs++; }
+for (const [W, H] of [[1400, 300], [300, 1400]]) for (const kind in T.KIND) { check({kind, n: 60, W, H, seed: 9}); runs++; }
 console.log(`${runs - bad} of ${runs} layouts cover every pixel exactly once`);
-console.log('100 across, [tiles, ms]: hat', check({kind:'hat', n:100, seed:20}), 'spectre', check({kind:'spectre', n:100, seed:20}));
+console.log('100 across, [tiles, ms]:', Object.keys(T.KIND).map(kind => kind + ' ' + check({kind, n: 100, seed: 20})).join(' | '));
 process.exit(bad ? 1 : 0);

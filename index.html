@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hat and spectre mosaic</title>
-<meta name="claude:search" content="A tool that turns a picture into a mosaic of aperiodic monotiles. Upload a photo, choose the hat family or the spectre, slide the tile shape from chevron through hat and turtle to comet, set tile size, colours and grout, then save a PNG or SVG. Cobalt control panel beside the mosaic. Also: einstein tile, tessellation, Tile(a,b) photo mosaic.">
+<title>Tiling mosaic</title>
+<meta name="claude:search" content="A tool that turns a picture into a mosaic of tiles. Upload a photo and pick from 18 tilings: hat, spectre, Penrose, Ammann-Beenker, pinwheel, chair, triangles, squares, hexagons, Cairo pentagons and more. Set tile shape, size, colours and grout, then save a PNG or SVG. Cobalt control panel beside the mosaic. Also: tessellation maker, einstein tile, aperiodic monotile photo mosaic.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0b1230);--panel:light-dark(#1d3fae,#16307f);--ink:#fff;--lemon:#ffdc3d;--dark:#0b1a52}
@@ -23,6 +23,9 @@ button:hover,.file:hover{background:#ffffff3d}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 .row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
 button[aria-pressed=true]{background:#fff;color:var(--dark)}
+#kinds h2{font-size:14px;font-weight:500;margin:0 0 6px}#kinds div{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-bottom:10px}#kinds div:last-child{margin:0}
+#kinds button{padding:3px;min-height:0;aspect-ratio:1}#kinds svg{width:100%;height:100%;display:block;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round;border-radius:2px}
+#kindName{font-size:16px}
 #shapes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 #shapes button{padding:6px 0 4px;font-size:13px;gap:2px}
 #shapes svg{width:34px;height:34px;fill:currentColor}
@@ -36,10 +39,11 @@ input[type=color]{width:52px;height:44px;border:0;padding:0;background:none}
 </style></head><body>
 <main id="stage"><canvas id="view" role="img" aria-label="Mosaic of the chosen picture"></canvas></main>
 <aside>
- <h1>Hat and spectre mosaic</h1>
+ <h1>Tiling mosaic</h1>
  <label class="file main" id="pickLabel">Choose a picture<input id="pick" type="file" accept="image/*"></label>
  <p id="msg" role="status">Sample picture shown. Your picture stays in this browser.</p>
- <div class="row" id="kinds"><button id="kHat" data-kind="hat">Hat family</button><button id="kSpectre" data-kind="spectre">Spectre</button></div>
+ <div id="kinds"></div>
+ <p><b id="kindName"></b> <span id="kindNote"></span></p>
  <div id="hatBox"><div id="shapes"></div>
   <label class="s" style="margin-top:12px">Edge ratio a : b<output id="oTheta"></output><input id="theta" type="range" min="0" max="90" step="0.5"></label></div>
  <label class="s" id="curveBox">Edge curve<output id="oCurve"></output><input id="curve" type="range" min="0" max="100"></label>
@@ -141,32 +145,121 @@ const Tiling = (() => {
     return m.Delta;
   }
 
-  const area = P => Math.abs(P.reduce((s, p, i) => { const q = P[(i+1) % P.length]; return s + p[0]*q[1] - q[0]*p[1]; }, 0)) / 2;
-  const KIND = {hat: {root: hatRoot(9), side: Math.sqrt(area(HAT)) / 2}, spectre: {root: spectreRoot(8), side: Math.sqrt(area(SPECTRE))}};
-  const random = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 2**32; };
+  // Penrose kites and darts, cut in half along the axis. Corners: tip, wing, and the end of the axis.
+  const G = (1 + Math.sqrt(5)) / 2, mid = (p, q, t = .5) => [p[0]+t*(q[0]-p[0]), p[1]+t*(q[1]-p[1])];
+  const halfKite = (kite, [A, B, C]) => {
+    if (kite) { const P = mid(C, A, 1/G/G), Q = mid(A, B, 1/G/G); return [[1, [B, C, P]], [1, [B, Q, P]], [0, [A, P, Q]]]; }
+    const Q = mid(A, B, 1/G); return [[1, [A, Q, C]], [0, [B, C, Q]]];
+  };
+  const mirror = ([A, B, C]) => {
+    const u = sub(C, A), t = 2*((B[0]-A[0])*u[0]+(B[1]-A[1])*u[1])/(u[0]*u[0]+u[1]*u[1]);
+    return [A, B, C, [2*A[0]+t*u[0]-B[0], 2*A[1]+t*u[1]-B[1]]];
+  };
+  // Conway's pinwheel: a 1-2-root 5 triangle, right angle first, then the short leg.
+  const pinwheel = (_, [A, B, C]) => {
+    const D = mid(B, C, .2), E = mid(A, D), M = mid(A, C), N = mid(D, C);
+    return [[D, B, A], [D, E, N], [E, A, M], [N, M, C], [M, N, E]].map(t => [0, t]);
+  };
+  // Chair: an L given by its corner o and the ends of its two long sides.
+  const chair = (_, [o, p, q]) => {
+    const u = sub(p, o), v = sub(q, o), at = (a, b) => [o[0]+a*u[0]+b*v[0], o[1]+a*u[1]+b*v[1]];
+    return [[at(0,0), at(.5,0), at(0,.5)], [at(.25,.25), at(.75,.25), at(.25,.75)], [at(1,0), at(.5,0), at(1,.5)], [at(0,1), at(.5,1), at(0,.5)]].map(t => [0, t]);
+  };
+  const wholeChair = ([o, p, q]) => { const c = mid(p, q); return [o, p, mid(p, add(p, sub(q, o))), c, mid(q, add(p, sub(q, o))), q]; };
 
-  // All tiles in a disc of radius R (in tile widths) around a random point of the tiling.
-  // Corner i sits at a*U[i] + b*V[i], so the edge lengths a and b can change without a new search.
-  function patch(kind, R, seed = 1) {
-    const {root, side} = KIND[kind], rnd = random(seed);
+  const area = P => Math.abs(P.reduce((s, p, i) => { const q = P[(i+1) % P.length]; return s + p[0]*q[1] - q[0]*p[1]; }, 0)) / 2;
+  const centre = P => P.reduce(add).map(v => v/P.length);
+  const near = (P, o, r) => { const c = centre(P); return Math.hypot(...sub(c, o)) <= r + Math.max(...P.map(p => Math.hypot(...sub(p, c)))); };
+
+  // Every generator below returns the tiles within r of a random point, moved to the origin.
+  // 1. Hierarchy of metatiles.
+  const nested = (root, share) => (r, rnd) => {
     for (let tries = 0; ; tries++) {
       if (tries > 200) throw Error('No full disc of tiles found');
       const t = 2*Math.PI*rnd(), d = .5*root.r*Math.sqrt(rnd()), o = [root.c[0]+d*Math.cos(t), root.c[1]+d*Math.sin(t)], polys = [];
       const walk = (T, g) => {
-        if (Math.hypot(...sub(ap(T, g.c), o)) > R*side + g.r) return;
+        if (Math.hypot(...sub(ap(T, g.c), o)) > r + g.r) return;
         if (g.kids) g.kids.forEach(([S, k]) => walk(mul(T, S), k)); else polys.push(g.pts.map(p => ap(T, p)));
       };
       walk(ID, root);
-      const inside = polys.filter(P => Math.hypot(...sub(P.reduce(add).map(v => v/14), o)) < R*side).length;
-      if (inside > Math.PI*R*R - R) return kind === 'hat' ? split(polys, o) : flat(polys, o);
+      if (!polys.length) continue;
+      const side = Math.sqrt(area(polys[0])), R = r/side;
+      if (polys.filter(P => Math.hypot(...sub(centre(P), o)) < r).length > Math.PI*R*R - R) return share ? share(polys, o) : polys.map(P => P.map(p => sub(p, o)));
     }
-  }
-  function flat(polys, o) {
-    const U = new Float64Array(polys.length*28);
-    polys.flat().forEach((p, i) => { U[2*i] = p[0]-o[0]; U[2*i+1] = p[1]-o[1]; });
-    return {n: polys.length, idx: Uint32Array.from({length: polys.length*14}, (_, i) => i), U, V: new Float64Array(U.length)};
-  }
+  };
+  // 2. Cut a huge tile again and again, dropping the pieces outside the disc.
+  const cutUp = (start, factor, rule, whole = t => t) => (r, rnd) => {
+    const depth = Math.ceil(Math.log(30*r)/Math.log(factor)), big = start.map(p => p.map(v => v*factor**depth)), seen = new Map();
+    // A random point near the middle of the first tile's incircle.
+    const o = [0, 1, 2].map(i => Math.hypot(...sub(big[(i+1)%3], big[(i+2)%3]))), w = o.reduce((a, b) => a+b), c = [0, 1].map(k => big.reduce((s, p, i) => s + p[k]*o[i]/w, 0));
+    const spin = 2*Math.PI*rnd(), far = 3*r*rnd(), z = [c[0]+far*Math.cos(spin), c[1]+far*Math.sin(spin)];
+    const walk = (type, t, n) => {
+      if (!near(whole(t), z, r)) return;
+      if (n) return rule(type, t).forEach(([k, q]) => walk(k, q, n-1));
+      const P = whole(t).map(p => sub(p, z)), m = centre(P);
+      seen.set(Math.round(m[0]*1e3) + ',' + Math.round(m[1]*1e3), P);
+    };
+    walk(1, big, depth);
+    return [...seen.values()];
+  };
+  // 3. De Bruijn's multigrid: n families of parallel lines; each crossing gives one rhomb.
+  const rhombs = n => (r, rnd) => {
+    const e = Array.from({length: n}, (_, i) => { const t = (n % 2 ? 2 : 1)*Math.PI*i/n; return [Math.cos(t), Math.sin(t)]; });
+    const g = e.map(() => rnd()); if (n % 2) g[n-1] = -g.slice(0, -1).reduce((a, b) => a+b);
+    const o = e.reduce((s, v, i) => [s[0]+(g[i]+.5)*v[0], s[1]+(g[i]+.5)*v[1]], [0, 0]), rho = 2*(r+n)/n, out = [];
+    for (let j = 0; j < n; j++) for (let k = j+1; k < n; k++) {
+      const det = e[j][0]*e[k][1]-e[j][1]*e[k][0];
+      for (let a = Math.ceil(g[j]-rho); a <= g[j]+rho; a++) for (let b = Math.ceil(g[k]-rho); b <= g[k]+rho; b++) {
+        const s = a-g[j], t = b-g[k], z = [(s*e[k][1]-t*e[j][1])/det, (t*e[j][0]-s*e[k][0])/det];
+        if (z[0]*z[0]+z[1]*z[1] > rho*rho) continue;
+        const p = [-o[0], -o[1]];
+        for (let i = 0; i < n; i++) { const m = i === j ? a : i === k ? b : Math.ceil(z[0]*e[i][0]+z[1]*e[i][1]+g[i]); p[0] += m*e[i][0]; p[1] += m*e[i][1]; }
+        const P = [p, add(p, e[j]), add(add(p, e[j]), e[k]), add(p, e[k])];
+        if (near(P, [0, 0], r)) out.push(P);
+      }
+    }
+    return out;
+  };
+  // 4. Repeating tilings: a few tiles and two shifts.
+  const lattice = (tiles, u, v) => (r, rnd) => {
+    const x = rnd(), y = rnd(), out = [], det = Math.abs(u[0]*v[1]-u[1]*v[0]), size = r + 6;
+    const I = Math.ceil(size*Math.hypot(...v)/det), J = Math.ceil(size*Math.hypot(...u)/det);
+    for (let i = -I; i <= I; i++) for (let j = -J; j <= J; j++) for (const t of tiles) {
+      const d = [(i+x)*u[0]+(j+y)*v[0], (i+x)*u[1]+(j+y)*v[1]], P = t.map(p => add(p, d));
+      if (near(P, [0, 0], r)) out.push(P);
+    }
+    return out;
+  };
+  const dir = (deg, len = 1) => [len*Math.cos(deg*Math.PI/180), len*Math.sin(deg*Math.PI/180)], six = [0,1,2,3,4,5], O = [0, 0];
+  const V = six.map(i => dir(60*i)), E = six.map(i => dir(60*i-30, h)), hexU = dir(30, R3), hexV = dir(90, R3);
+  const k = .5/R3, q = (1+Math.SQRT2)/2, turn = (P, deg) => P.map(p => ap(rot(deg), p));
+
+  // draw: generator. straight: corners meet the middle of edges, so edges cannot bend.
+  const KIND = {
+    hat: {draw: nested(hatRoot(9), split)},
+    spectre: {draw: nested(spectreRoot(8))},
+    kites: {draw: cutUp([O, dir(0, G), dir(36, G)], G, halfKite, mirror)},
+    penrose: {draw: rhombs(5)},
+    ammann: {draw: rhombs(4)},
+    seven: {draw: rhombs(7)},
+    pinwheel: {draw: cutUp([O, [1, 0], [0, 2]], Math.sqrt(5), pinwheel), straight: true},
+    chair: {draw: cutUp([O, [2, 0], [0, 2]], 2, chair, wholeChair), straight: true},
+    triangle: {draw: lattice([[O, V[0], V[1]], [V[0], add(V[0], V[1]), V[1]]], V[0], V[1])},
+    square: {draw: lattice([[O, [1,0], [1,1], [0,1]]], [1, 0], [0, 1])},
+    hexagon: {draw: lattice([V], hexU, hexV)},
+    cairo: {draw: lattice([[[0,0],[.5,k],[.5,1-k],[0,1],[-k,.5]], [[1,0],[1+k,.5],[1,1],[.5,1-k],[.5,k]],
+      [[1,0],[1.5,-k],[2,0],[2-k,.5],[1+k,.5]], [[1,1],[1+k,.5],[2-k,.5],[2,1],[1.5,1+k]]], [1, 1], [1, -1])},
+    cubes: {draw: lattice([0, 2, 4].map(i => [O, V[i], V[i+1], V[(i+2) % 6]]), hexU, hexV)},
+    deltoid: {draw: lattice(six.map(i => [O, E[i], V[i], E[(i+1) % 6]]), hexU, hexV)},
+    floret: {draw: lattice(six.map(i => turn([O, [2,0], [2.5,h], [2,R3], [1,R3]], 60*i)), [4.5, h], ap(rot(60), [4.5, h]))},
+    herringbone: {draw: lattice([[O, [2,0], [2,1], [0,1]], [[0,1], [1,1], [1,3], [0,3]]], [1, 1], [2, -2]), straight: true},
+    octagon: {draw: lattice([six.concat(6, 7).map(i => dir(45*i+22.5, .5/Math.sin(Math.PI/8))), [0, 90, 180, 270].map(d => add([q, q], dir(d, Math.SQRT1_2)))], [2*q, 0], [0, 2*q])},
+    kagome: {draw: lattice([V, [V[0], add(V[0], V[1]), V[1]], [V[1], add(V[1], V[2]), V[2]]], [2, 0], dir(60, 2))},
+  };
+  const random = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 2**32; };
+
   // Share corners between hats, then walk the edges from the centre, adding short edges to U and long ones to V.
+  // Corner i then sits at a*U[i] + b*V[i], so the edge lengths a and b can change without a new search.
   function split(polys, o) {
     const ids = new Map(), xy = [], next = [], idx = new Uint32Array(polys.length*14);
     polys.flat().forEach((p, i) => {
@@ -175,43 +268,47 @@ const Tiling = (() => {
       idx[i] = ids.get(key);
     });
     idx.forEach((v, i) => { const w = idx[i % 14 === 13 ? i-13 : i+1]; next[v].push(w); next[w].push(v); });
-    const U = new Float64Array(2*xy.length).fill(NaN), V = new Float64Array(2*xy.length);
+    const U = xy.map(() => null), V = [];
     let s = 0;
     xy.forEach((p, i) => { if (Math.hypot(...sub(p, o)) < Math.hypot(...sub(xy[s], o))) s = i; });
-    const queue = [s]; U[2*s] = U[2*s+1] = 0;
-    for (const v of queue) for (const w of next[v]) if (isNaN(U[2*w])) {
+    const queue = [s]; U[s] = V[s] = [0, 0];
+    for (const v of queue) for (const w of next[v]) if (!U[w]) {
       const d = sub(xy[w], xy[v]), short = Math.hypot(...d) < .7;
-      for (const c of [0, 1]) { U[2*w+c] = U[2*v+c] + (short ? 2*d[c] : 0); V[2*w+c] = V[2*v+c] + (short ? 0 : 2*d[c]/R3); }
+      U[w] = short ? add(U[v], [2*d[0], 2*d[1]]) : U[v];
+      V[w] = short ? V[v] : add(V[v], [2*d[0]/R3, 2*d[1]/R3]);
       queue.push(w);
     }
-    return {n: polys.length, idx, U, V};
+    const out = (a, b) => polys.map((_, i) => Array.from(idx.subarray(14*i, 14*i+14), j => [a*U[j][0]+b*V[j][0], a*U[j][1]+b*V[j][1]]));
+    return Object.assign(out(1, R3), {reshape: out});
   }
 
-  // Tiles that touch a W x H picture, as 28 pixel coordinates each.
+  // Tiles that touch a W x H picture, each a list x0, y0, x1, y1, ... in pixels.
   const cache = {};
   function layout({kind, theta = 60, n, rot: deg = 0, seed = 1, W, H}) {
-    const px = Math.min(W, H)/n, need = Math.hypot(W, H)/2/px + 4, R = Math.ceil(10*1.3**Math.ceil(Math.log(need/10)/Math.log(1.3)));
-    const key = kind + R + '/' + seed;
-    if (cache[kind]?.key !== key) cache[kind] = {key, p: patch(kind, R, seed)};
-    const {p} = cache[kind], t = theta*Math.PI/180, a = kind === 'hat' ? Math.cos(t) : 1, b = kind === 'hat' ? Math.sin(t) : 0;
-    const s = px/Math.sqrt(kind === 'hat' ? R3*(2*a*a + R3*a*b + b*b) : KIND.spectre.side**2);
-    const c = s*Math.cos(deg*Math.PI/180), z = s*Math.sin(deg*Math.PI/180), out = [];
-    for (let i = 0; i < p.n; i++) {
-      const P = new Float64Array(28); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-      for (let j = 0; j < 14; j++) {
-        const v = 2*p.idx[14*i+j], X = a*p.U[v]+b*p.V[v], Y = a*p.U[v+1]+b*p.V[v+1];
+    const K = KIND[kind], px = Math.min(W, H)/n, need = Math.hypot(W, H)/2/px + 4;
+    // Mean tile width, measured once on a small patch. Hats come out twice as wide as they are searched.
+    if (!K.side) { const P = K.draw(20, random(1)); K.side = Math.sqrt(P.reduce((s, p) => s + area(p), 0)/P.length); K.unit = K.side/(kind === 'hat' ? 2 : 1); }
+    const R = Math.ceil(10*1.3**Math.ceil(Math.log(need/10)/Math.log(1.3))), key = R + '/' + seed;
+    if (cache.kind !== kind || cache.key !== key) Object.assign(cache, {kind, key, p: K.draw(R*K.unit, random(seed))});
+    let p = cache.p, side = K.side;
+    if (kind === 'hat') { const t = theta*Math.PI/180, a = Math.cos(t), b = Math.sin(t); p = p.reshape(a, b); side = Math.sqrt(R3*(2*a*a + R3*a*b + b*b)); }
+    const s = px/side, c = s*Math.cos(deg*Math.PI/180), z = s*Math.sin(deg*Math.PI/180), e = .2*px, out = [];
+    for (const t of p) {
+      const P = new Float64Array(2*t.length); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      t.forEach(([X, Y], j) => {
         const x = P[2*j] = W/2 + c*X - z*Y, y = P[2*j+1] = H/2 + z*X + c*Y;
         x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-      }
-      const e = .2*px; if (x1 > -e && y1 > -e && x0 < W+e && y0 < H+e) out.push(P);
+      });
+      if (x1 > -e && y1 > -e && x0 < W+e && y0 < H+e) out.push(P);
     }
     return out;
   }
   // Each edge becomes an S that is its own half-turn, so it fits the neighbour whichever way it runs.
-  // The S bends one way only, so a mirrored spectre would not fit.
+  // The S bends one way only, so a mirrored spectre would not fit. Edges must meet end to end.
   function bends(P, bend) {
-    return Array.from({length: 14}, (_, j) => {
-      const k = (j+1) % 14, x = P[2*j], y = P[2*j+1], X = P[2*k], Y = P[2*k+1], u = X-x, v = Y-y;
+    const n = P.length/2;
+    return Array.from({length: n}, (_, j) => {
+      const k = (j+1) % n, x = P[2*j], y = P[2*j+1], X = P[2*k], Y = P[2*k+1], u = X-x, v = Y-y;
       return [x + u/3 - bend*v, y + v/3 + bend*u, X - u/3 + bend*v, Y - v/3 - bend*u, X, Y];
     });
   }
@@ -239,17 +336,31 @@ const Tiling = (() => {
       }
     }
   }
-  return {layout, bends, outline, scan};
+  return {layout, bends, outline, scan, KIND};
 })();
 </script>
 <script type="module">
 {
 const $ = i => document.getElementById(i), LONG = 1400;
-const S = {kind:'hat', theta:60, curve:60, n:26, k:33, rot:12, grout:0, ink:'#ffffff', seed:1};
+const S = {kind:'hat', theta:60, curves:{spectre:60}, n:26, k:33, rot:12, grout:0, ink:'#ffffff', seed:1};
+// name, line under the menu, and whether the pattern ever repeats
+const GROUPS = [
+  ['Never repeats', [
+    ['hat', 'Hat family', 'One tile and its mirror image. Slide the edge ratio.'], ['spectre', 'Spectre', 'One tile, never mirrored.'],
+    ['kites', 'Penrose kites and darts', 'Two tiles, fivefold.'], ['penrose', 'Penrose rhombs', 'Two rhombs, fivefold.'],
+    ['ammann', 'Ammann–Beenker', 'Squares and rhombs, eightfold.'], ['seven', 'Sevenfold rhombs', 'Three rhombs, from seven sets of lines.'],
+    ['pinwheel', 'Conway pinwheel', 'One right triangle, turned in endlessly many directions.'], ['chair', 'Chair', 'One L; four make a larger L.']]],
+  ['Repeats', [
+    ['triangle', 'Triangles', 'Regular.'], ['square', 'Squares', 'Regular.'], ['hexagon', 'Hexagons', 'Regular.'],
+    ['cairo', 'Cairo pentagons', 'One pentagon in four directions.'], ['cubes', 'Tumbling cubes', 'One rhomb in three directions.'],
+    ['deltoid', 'Kites', 'Six kites to a hexagon.'], ['floret', 'Florets', 'Six pentagons to a flower.'],
+    ['herringbone', 'Herringbone', 'One 2 by 1 brick.'], ['octagon', 'Octagons and squares', 'Two tiles.'], ['kagome', 'Hexagons and triangles', 'Two tiles, the kagome pattern.']]]];
+const INFO = Object.fromEntries(GROUPS.flatMap(([g, list]) => list.map(([id, name, note]) => [id, {name, note, repeats: g === 'Repeats'}])));
 const shapes = [['Chevron',0],['Turtle',30],['Tile(1,1)',45],['Hat',60],['Comet',90]];
 let pic = null, sums, sampled, name = 'mosaic', tiles = [], colours = [], queued = false, mine = null, downloads = null;
 
-const bend = () => S.kind === 'spectre' ? S.curve/100*.35 : 0;
+const curve = () => Tiling.KIND[S.kind].straight ? 0 : S.curves[S.kind] ?? 0;
+const bend = () => curve()/100*.35;
 
 function setPicture(src, w, h) {
   const s = Math.min(1, LONG/Math.max(w, h)), W = Math.max(1, Math.round(w*s)), H = Math.max(1, Math.round(h*s));
@@ -272,7 +383,7 @@ function mean(P) {
     n += x1-x0; r += sums[j]-sums[i]; g += sums[j+1]-sums[i+1]; b += sums[j+2]-sums[i+2];
   });
   if (n) return [r/n, g/n, b/n];
-  let x = 0, y = 0; for (let i = 0; i < 28; i += 2) { x += P[i]/14; y += P[i+1]/14; }
+  const m = P.length/2; let x = 0, y = 0; for (let i = 0; i < P.length; i += 2) { x += P[i]/m; y += P[i+1]/m; }
   const i = (Math.min(H-1, Math.max(0, y|0))*W + Math.min(W-1, Math.max(0, x|0)))*4;
   return [sampled[i], sampled[i+1], sampled[i+2]];
 }
@@ -312,7 +423,7 @@ function draw(canvas, scale) {
   const paths = tiles.map(P => {
     const p = new Path2D(); p.moveTo(P[0], P[1]);
     if (bend()) for (const b of Tiling.bends(P, bend())) p.bezierCurveTo(...b);
-    else for (let i = 2; i < 28; i += 2) p.lineTo(P[i], P[i+1]);
+    else for (let i = 2; i < P.length; i += 2) p.lineTo(P[i], P[i+1]);
     p.closePath(); return p;
   });
   g.lineWidth = .8/scale;   // same-colour stroke closes hairline seams
@@ -331,19 +442,21 @@ function toSVG() {
 
 function labels() {
   const t = S.theta*Math.PI/180, a = Math.cos(t), b = Math.sin(t), m = Math.max(a, b);
-  for (const i of ['theta','curve','n','k','rot','grout','ink']) $(i).value = S[i];
+  for (const i of ['theta','n','k','rot','grout','ink']) $(i).value = S[i];
+  $('curve').value = curve();
   $('oTheta').value = `${(a/m).toFixed(2)} : ${(b/m).toFixed(2)}`;
-  $('oCurve').value = S.curve ? S.curve + '%' : 'straight'; $('oN').value = S.n; $('oK').value = S.k > 32 ? 'all' : S.k;
+  $('oCurve').value = curve() ? curve() + '%' : 'straight'; $('oN').value = S.n; $('oK').value = S.k > 32 ? 'all' : S.k;
   $('oRot').value = S.rot + '°'; $('oGrout').value = S.grout ? S.grout + '%' : 'none';
-  $('hatBox').hidden = S.kind !== 'hat'; $('curveBox').hidden = S.kind !== 'spectre';
-  for (const e of $('kinds').children) e.setAttribute('aria-pressed', e.dataset.kind === S.kind);
+  $('hatBox').hidden = S.kind !== 'hat'; $('curveBox').hidden = !!Tiling.KIND[S.kind].straight;
+  $('kindName').textContent = INFO[S.kind].name; $('kindNote').textContent = INFO[S.kind].note;
+  for (const e of $('kinds').querySelectorAll('button')) e.setAttribute('aria-pressed', e.dataset.kind === S.kind);
   for (const e of $('shapes').children) e.setAttribute('aria-pressed', +e.dataset.t === S.theta);
 }
 function update() {
   labels(); if (queued || !pic) return; queued = true;
   requestAnimationFrame(() => {
     queued = false; compute(); draw($('view'), Math.max(1, Math.min(2, 1600/Math.max(pic.W, pic.H))));
-    $('count').textContent = `${tiles.length.toLocaleString('en')} tiles, no gaps, no repeats.`;
+    $('count').textContent = `${tiles.length.toLocaleString('en')} tiles in a pattern that ${INFO[S.kind].repeats ? 'repeats' : 'never repeats'}.`;
   });
 }
 
@@ -381,6 +494,9 @@ function sample() {
   setPicture(c, W, H);
 }
 
+$('kinds').innerHTML = GROUPS.map(([g, list]) => `<h2>${g}</h2><div>` + list.map(([id, name]) =>
+  `<button id="k-${id}" data-kind="${id}" aria-label="${name}" title="${name}"><svg viewBox="0 0 40 40" aria-hidden="true">` +
+  Tiling.layout({kind:id, n:id === 'octagon' ? 2.6 : 3.2, W:40, H:40, seed:2}).map(P => `<polygon points="${Array.from(P, v => v.toFixed(1)).join(' ')}"/>`).join('') + '</svg></button>').join('') + '</div>').join('');
 $('shapes').innerHTML = shapes.map(([n, t]) => {
   const [P] = Tiling.layout({kind:'hat', theta:t, n:1.6, W:100, H:100}).sort((p, q) => far(p)-far(q)), xs = P.filter((_, i) => i%2 === 0), ys = P.filter((_, i) => i%2);
   const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs)-x, h = Math.max(...ys)-y;
@@ -388,8 +504,9 @@ $('shapes').innerHTML = shapes.map(([n, t]) => {
 }).join('');
 function far(P) { let x = 0, y = 0; for (let i = 0; i < 28; i += 2) { x += P[i]/14-50/14; y += P[i+1]/14-50/14; } return x*x+y*y; }
 $('shapes').onclick = e => { const b = e.target.closest('button'); if (b) { S.theta = +b.dataset.t; update(); } };
-$('kinds').onclick = e => { if (e.target.dataset.kind) { S.kind = e.target.dataset.kind; update(); } };
-for (const i of ['theta','curve','n','k','rot','grout','ink']) $(i).oninput = e => { S[i] = i === 'ink' ? e.target.value : +e.target.value; update(); };
+$('kinds').onclick = e => { const b = e.target.closest('button'); if (b) { S.kind = b.dataset.kind; update(); } };
+$('curve').oninput = e => { S.curves[S.kind] = +e.target.value; update(); };
+for (const i of ['theta','n','k','rot','grout','ink']) $(i).oninput = e => { S[i] = i === 'ink' ? e.target.value : +e.target.value; update(); };
 $('move').onclick = () => { S.seed++; update(); };
 $('pick').onchange = e => { load(e.target.files[0]); e.target.value = ''; };
 const stage = $('stage');
